@@ -1,0 +1,109 @@
+name: course
+
+on:
+  push:
+    branches: [course-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  PLATFORM: linux/amd64
+  IMAGE: ghcr.io/firewallgr/devopsunn
+
+jobs:
+  check-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Scan
+        run: gitleaks git --redact --exit-code 42 --log-opts=HEAD .
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.0.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: pnpm test
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+
+  build-image:
+    runs-on: ubuntu-latest
+    needs: [check-secrets, test]
+    outputs:
+      digest: ${{ steps.meta.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vendor modules
+        run: go mod vendor
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false
+      - name: Digest
+        id: meta
+        run: |
+          echo "digest=${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          printf 'REF=%s@%s\n' "$IMAGE" "${{ steps.build.outputs.digest }}"
+          printf 'SHA=%s\n' "${{ github.sha }}"
+
+  check-release:
+    runs-on: ubuntu-latest
+    needs: [build-image]
+    env:
+      REF: ghcr.io/firewallgr/devopsunn@${{ needs.build-image.outputs.digest }}
+      CI_COMMIT_SHA: ${{ github.sha }}
+      CI_REGISTRY_USER: ${{ github.actor }}
+      CI_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Trivy
+        run: curl -fsSL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+      - name: Scan
+        run: bash ci/scan-release.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-reports
+          path: |
+            dependencies.json
+            image.json
+            sbom.cdx.json
+          if-no-files-found: ignore
+      - name: Trivy version
+        if: always()
+        run: trivy version
