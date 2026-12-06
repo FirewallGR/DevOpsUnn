@@ -1,0 +1,13 @@
+- name: Установить скрипт проверки
+  ansible.builtin.copy:
+    src: validate-nginx
+    dest: "{{ stand_dir }}/validate-nginx"
+    mode: "0755"
+
+- name: Проверить и применить конфиг
+  ansible.builtin.template:
+    src: app.conf.j2
+    dest: "{{ stand_dir }}/nginx/app.conf"
+    mode: "0644"
+    validate: "{{ stand_dir }}/validate-nginx %s"
+  notify: Reload nginx

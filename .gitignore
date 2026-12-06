@@ -22,3 +22,37 @@ dist/
 # when --config.store-dir is set without an existing store; it contains a
 # symlink back to the workspace.
 .pnpm-store/
+
+/vendor/
+
+# Course secrets and local stand (live on the VM, not in Git)
+*.pem
+*.key
+!*.key.example
+*.crt
+!monitor/blackbox/ca.crt
+packaging/payload/memos
+packaging/payload/*.so
+course-app_*.deb
+course-app_*.buildinfo
+course-app_*.changes
+client/ca.crt
+client/requests.tsv
+client/confirmed.tsv
+client/errors.log
+client/ids-*.tsv
+client/checked-*.tsv
+client/verify-*.tsv
+monitor/prom/token*
+monitor/notifications.log
+monitor/.env
+stand-templates/.env
+build.json
+build.env
+dependencies.json
+image.json
+sbom.cdx.json
+report/evidence/*.log
+report/evidence/*.png
+report/evidence/*.txt
+

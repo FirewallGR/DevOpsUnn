@@ -1,0 +1,22 @@
+#cloud-config
+users:
+  - default
+  - name: ubuntu
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: sudo
+    shell: /bin/bash
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDUtIOOgC2hVWXNKdzB+B30q7leCUmZrb3fDF9sdW6wp course-devops
+package_update: true
+packages:
+  - git
+  - curl
+  - openssl
+  - build-essential
+  - debhelper
+  - postgresql-client
+  - ca-certificates
+  - jq
+  - python3
+timezone: Europe/Moscow
+ssh_pwauth: false

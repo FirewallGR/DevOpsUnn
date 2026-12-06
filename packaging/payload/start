@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/lib/course-app/memos --port 5230 --data /var/lib/course-app

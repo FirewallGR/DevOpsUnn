@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?}
+    volumes: ["pgdata:/var/lib/postgresql"]
+  blue:
+    image: ${BLUE_REF:?}
+    env_file: [container.env]
+  green:
+    image: ${GREEN_REF:?}
+    env_file: [container.env]
+    profiles: [upgrade]
+  proxy:
+    image: nginx:stable-alpine
+    depends_on: [blue]
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+      - ./tls:/etc/nginx/tls:ro
+volumes:
+  pgdata: {}

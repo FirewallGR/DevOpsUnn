@@ -1,0 +1,15 @@
+[Unit]
+Description=Semester project web service
+ConditionFileNotEmpty=/etc/app/env
+
+[Service]
+User=app
+EnvironmentFile=/etc/app/env
+StateDirectory=course-app
+WorkingDirectory=/var/lib/course-app
+ExecStart=/usr/lib/course-app/start
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

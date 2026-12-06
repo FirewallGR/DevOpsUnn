@@ -1,0 +1,12 @@
+Source: course-app
+Section: web
+Priority: optional
+Maintainer: Team <t@lab.io>
+Build-Depends: debhelper-compat (= 13)
+Rules-Requires-Root: no
+
+Package: course-app
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Semester project web service
+ Memos packaged for the DevOps course stand.

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: course-app
+description: Memos for the DevOps semester project
+type: application
+version: 0.1.0
+appVersion: "26.11.0"

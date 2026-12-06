@@ -1,0 +1,171 @@
+---
+- name: Учебный стенд Compose
+  hosts: stand
+  become: true
+  vars:
+    stand_dir: /home/ubuntu/stand
+    course_ssh_user: course-ci
+  tasks:
+    - name: Проверить Docker
+      ansible.builtin.command: docker version
+      register: docker_present
+      changed_when: false
+      failed_when: false
+      tags: [bootstrap]
+
+    - name: Установить Docker и Compose
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2, python3]
+        cache_valid_time: 3600
+        update_cache: true
+      when: docker_present.rc != 0
+      tags: [bootstrap]
+
+    - name: Включить Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        enabled: true
+        state: started
+      tags: [bootstrap]
+
+    - name: Каталоги стенда
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+      loop:
+        - "{{ stand_dir }}"
+        - "{{ stand_dir }}/nginx"
+        - "{{ stand_dir }}/tls"
+      tags: [bootstrap]
+
+    - name: Пользователь автоматизации
+      ansible.builtin.user:
+        name: "{{ course_ssh_user }}"
+        groups: sudo
+        shell: /bin/bash
+        create_home: true
+      tags: [ssh]
+
+    - name: Каталог SSH пользователя автоматизации
+      ansible.builtin.file:
+        path: "/home/{{ course_ssh_user }}/.ssh"
+        state: directory
+        owner: "{{ course_ssh_user }}"
+        group: "{{ course_ssh_user }}"
+        mode: "0700"
+      tags: [ssh]
+
+    - name: Ключ пользователя автоматизации
+      ansible.builtin.copy:
+        src: "{{ lookup('env', 'HOME') }}/.ssh/id_ed25519.pub"
+        dest: "/home/{{ course_ssh_user }}/.ssh/authorized_keys"
+        owner: "{{ course_ssh_user }}"
+        group: "{{ course_ssh_user }}"
+        mode: "0600"
+      tags: [ssh]
+
+    - name: sudo без пароля для пользователя автоматизации
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/{{ course_ssh_user }}"
+        content: "{{ course_ssh_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        mode: "0440"
+        validate: visudo -cf %s
+      tags: [ssh]
+
+    - name: Каталог privilege separation sshd
+      ansible.builtin.file:
+        path: /run/sshd
+        state: directory
+        mode: "0755"
+      tags: [ssh]
+
+    - name: sshd только ключ, без root
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/course.conf
+        mode: "0644"
+        content: |
+          PermitRootLogin no
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PubkeyAuthentication yes
+          Port 2223
+      notify: Restart ssh
+      tags: [ssh]
+
+    - name: Проверить sshd
+      ansible.builtin.command: sshd -t
+      changed_when: false
+      tags: [ssh]
+
+    - name: Разрешить текущий SSH до firewall
+      ansible.builtin.command: ufw allow OpenSSH
+      changed_when: false
+      tags: [firewall]
+
+    - name: Правила firewall
+      ansible.builtin.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop: ["22", "2223", "80", "443"]
+      tags: [firewall]
+
+    - name: Включить firewall
+      ansible.builtin.ufw:
+        state: enabled
+      tags: [firewall]
+
+    - name: Юнит таймера копий
+      ansible.builtin.copy:
+        src: course-pgbackup.service
+        dest: /etc/systemd/system/course-pgbackup.service
+        mode: "0644"
+      notify: Reload systemd
+      tags: [backup]
+
+    - name: Таймер копий
+      ansible.builtin.copy:
+        src: course-pgbackup.timer
+        dest: /etc/systemd/system/course-pgbackup.timer
+        mode: "0644"
+      notify: Reload systemd
+      tags: [backup]
+
+    - name: Включить таймер копий
+      ansible.builtin.systemd_service:
+        name: course-pgbackup.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+      tags: [backup]
+
+    - ansible.builtin.import_tasks: tasks/proxy.yml
+      tags: [proxy]
+
+  handlers:
+    - name: Reload nginx
+      ansible.builtin.command:
+        cmd: docker compose exec -T proxy nginx -s reload
+        chdir: "{{ stand_dir }}"
+
+    - name: Restart ssh
+      ansible.builtin.shell: |
+        install -d -m 0755 /run/sshd
+        systemctl disable --now ssh.socket 2>/dev/null || true
+        systemctl restart ssh.service || /usr/sbin/sshd -p 2223
+      args:
+        executable: /bin/bash
+      async: 20
+      poll: 0
+
+    - name: Wait ssh after restart
+      ansible.builtin.wait_for_connection:
+        delay: 3
+        timeout: 40
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true

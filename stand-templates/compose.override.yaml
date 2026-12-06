@@ -1,0 +1,24 @@
+x-postgres: &pg
+  image: course-pgbackrest:18
+  command: >-
+    postgres -c archive_mode=on
+    -c "archive_command=pgbackrest archive-push %p"
+
+volumes:
+  backup-repo: {}
+  restore-data: {}
+  restore-repo: {}
+
+services:
+  db:
+    <<: *pg
+    build: .
+    volumes: [backup-repo:/var/lib/pgbackrest]
+  db-restore:
+    <<: *pg
+    profiles: [restore]
+    ports: ["127.0.0.1:5433:5432"]
+    volumes:
+      - restore-data:/var/lib/postgresql
+      - backup-repo:/mnt/source:ro
+      - restore-repo:/var/lib/pgbackrest

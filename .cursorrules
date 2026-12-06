@@ -1,0 +1,17 @@
+# Интеллект проекта (семестровый DevOps / Memos)
+
+- Общайся с пользователем по-русски. Memory Bank тоже на русском.
+- Сервис на весь семестр: Memos 26.11.0. Не менять на другое приложение без явной просьбы.
+- Секреты, пароли, токены, закрытые ключи, `.env`, kubeconfig и TLS-ключи не коммитить и не вставлять в отчёт.
+- Этапы выполнять по порядку. После этапа сразу класть доказательства в `report/draft.md`.
+- Образ приложения адресовать по digest, не по плавающему тегу.
+- Стенд: WSL Ubuntu-24.04 (`ubuntu`). VirtualBox/Multipass на этом хосте не работают (Hyper-V + MSI 1603).
+- На ВМ исходники: `~/course` и `/mnt/c/Users/sskam/Desktop/devops`. Стенд Compose в `~/stand` (не в Git).
+- Пользователь Linux `app` и роль PostgreSQL `app` — разные сущности.
+- Клиент нагрузки: `client/api.sh`, `client/load.sh`, `client/verify.sh`. Контрольная заметка `avvG3fjXUtcF5J5NjLAuhL` содержит «проверено».
+- CI: университетский GitLab (URL ещё нет), runner shell тег `course`, ветка `course-release`.
+- k3s namespace `team`, Helm release `app`, Ingress `app.lab`. В WSL HTTPS — NodePort Traefik 32610.
+- Postgres для подов: `10.42.0.1:5432` и `pg_hba` `10.42.0.0/16`.
+- Ansible: не ставить `docker.io`, если Docker CE уже установлен.
+- Сборка образа: `go mod vendor`, UID 10001.
+- При «update memory bank» перечитать все файлы `memory-bank/` и обновить особенно `activeContext.md` и `progress.md`.

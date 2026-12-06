@@ -1,0 +1,72 @@
+default:
+  tags: [course]
+
+workflow:
+  rules:
+    - if: >-
+        $CI_COMMIT_BRANCH &&
+        $CI_COMMIT_REF_PROTECTED == "true"
+
+variables:
+  PLATFORM: linux/amd64
+
+stages: [secrets, test, build, scan, deploy]
+
+check-secrets:
+  stage: secrets
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - gitleaks git --redact --exit-code 42 --log-opts=HEAD .
+
+test:
+  stage: test
+  script:
+    - cd web
+    - pnpm install --frozen-lockfile
+    - pnpm test
+
+build-image:
+  stage: build
+  script:
+    - go mod vendor
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker buildx build --metadata-file build.json
+      --label "org.opencontainers.image.revision=$CI_COMMIT_SHA"
+      --tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" --push .
+    - DIGEST=$(jq -er '."containerimage.digest"' build.json)
+    - printf 'REF=%s@%s\n' "$CI_REGISTRY_IMAGE" "$DIGEST" > build.env
+    - printf 'SHA=%s\n' "$CI_COMMIT_SHA" && cat build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+
+check-release:
+  stage: scan
+  needs: [build-image]
+  script:
+    - bash ci/scan-release.sh
+  after_script:
+    - trivy version
+  artifacts:
+    when: always
+    paths: [dependencies.json, image.json, sbom.cdx.json]
+
+deploy:
+  stage: deploy
+  when: manual
+  allow_failure: false
+  resource_group: team
+  needs: [check-release, build-image]
+  script:
+    - export KUBECONFIG="$DEPLOY_KUBECONFIG"
+    - sudo k3s kubectl -n team create secret docker-registry app-registry
+      --docker-server="$CI_REGISTRY" --docker-username="$CI_REGISTRY_USER"
+      --docker-password="$CI_REGISTRY_PASSWORD" --dry-run=client -o yaml
+      | sudo k3s kubectl apply -f -
+    - helm upgrade --install app ./chart -n team
+      --set-string "image=$REF" --wait --timeout 5m
+    - PORT="${APP_HTTPS_PORT:-443}"
+    - curl -fsS --retry 5 --retry-all-errors --max-time 5
+      --cacert "$APP_CA" --resolve "app.lab:${PORT}:$INGRESS_IP"
+      "https://app.lab:${PORT}/healthz"
