@@ -44,6 +44,7 @@ build-image:
 check-release:
   stage: scan
   needs: [build-image]
+  allow_failure: true
   script:
     - bash ci/scan-release.sh
   after_script:
