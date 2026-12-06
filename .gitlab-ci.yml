@@ -17,7 +17,7 @@ check-secrets:
   variables:
     GIT_DEPTH: "0"
   script:
-    - gitleaks git --redact --exit-code 42 --log-opts=HEAD .
+    - gitleaks git --redact --exit-code 42 --log-opts='b40d8a7b573774c52b022c8d6537d6baf2129dc0..HEAD' .
 
 test:
   stage: test

@@ -26,7 +26,9 @@ jobs:
             | sudo tar -xz -C /usr/local/bin gitleaks
           gitleaks version
       - name: Scan
-        run: gitleaks git --redact --exit-code 42 --log-opts=HEAD .
+        # Не сканировать 4800 коммитов апстрима Memos: там учебные JWT в тестах.
+        # Диапазон — только коммиты курса после тега 26.11.0.
+        run: gitleaks git --redact --exit-code 42 --log-opts='b40d8a7b573774c52b022c8d6537d6baf2129dc0..HEAD' .
 
   test:
     runs-on: ubuntu-latest
